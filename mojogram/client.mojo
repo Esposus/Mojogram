@@ -5,7 +5,7 @@ from floki.response import Response
 from floki.session import Session
 from floki.timeout import Timeout
 
-from .types import Update, UpdateResponse, TelegramResponse, MessageId, Message
+from .types import Update, UpdateResponse, TelegramResponse, MessageId, Message, User
 
 
 comptime logger = Logger(prefix="[mojogram.bot] ")
@@ -51,6 +51,17 @@ struct Bot:
         var updates = List[Update]()
         swap(updates, data.result)
         return updates^
+    
+    def get_me(mut self) raises -> User:
+        var response = self.client.get(self._api_url() + "getMe")
+        response.raise_for_status()
+
+        var data = response.as[TelegramResponse[User]]()
+        if not data.ok or not data.result:
+            raise Error("getMe did not return a user")
+        
+        return data.result.value().copy()
+        
 
     def send_message(mut self, chat_id: Int, text: String) raises:
         var url = self._api_url() + "sendMessage"

@@ -20,5 +20,5 @@ struct Dispatcher:
         for router in self.routers:
             if router.dispatch(bot, update):
                 return True
-        
+
         return False
