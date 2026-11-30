@@ -1,8 +1,10 @@
 from std.os import getenv
+from std.pathlib import Path
+from std.testing import assert_equal, assert_false, assert_true
 
 from emberjson import from_json
 from examples.dialog import cancel_dialog, handle_text, start_dialog
-from std.testing import assert_equal, assert_false, assert_true
+from examples.menu import show_status
 
 from mojogram import (
     Bot,
@@ -45,9 +47,15 @@ def stop_immediately() -> Bool:
     return True
 
 
+def stop_on_file() -> Bool:
+    return Path(getenv("MOJOGRAM_TEST_STOP_PATH")).exists()
+
+
 def test_requests(mut bot: Bot, upload_path: String) raises:
     var me = bot.get_me()
     assert_equal(me.username.value(), "FixtureBot")
+    var identity = bot.get_me_info()
+    assert_equal(identity.active_usernames.value()[0], "FixtureAlias")
     var row: List[InlineKeyboardButton] = [InlineKeyboardButton("Press", "status")]
     var rows: List[List[InlineKeyboardButton]] = [row^]
     var message = bot.send_message(
@@ -96,14 +104,17 @@ def test_dialog(mut bot: Bot) raises:
 
 def test_polling(var bot: Bot) raises:
     var router = Router()
-    router.on_command("start", start_handler)
     router.on_message(
         fail_handler, filter=MessageFilter(text="fail", chat_id=42, user_id=7)
     )
     router.on_message(echo_handler)
     router.on_callback(callback_handler, data="status")
+    router.on_callback(show_status, data="menu")
+    var commands = Router()
+    commands.on_command("start", start_handler)
     var dispatcher = Dispatcher()
     dispatcher.include_router(router^)
+    dispatcher.include_router(commands^)
     var polling = Polling(bot^, dispatcher^)
 
     polling.start(options=PollingOptions(should_stop=stop_immediately))
@@ -118,7 +129,8 @@ def test_polling(var bot: Bot) raises:
     assert_true(failed)
     assert_equal(polling.next_offset(), 103)
     polling.start(options=options)
-    assert_equal(polling.next_offset(), 108)
+    assert_equal(polling.next_offset(), 112)
+    assert_equal(polling.bot.client.timeout.total.value(), 90.0)
 
 
 def test_skip_and_permanent_error(api_base: String) raises:
@@ -128,10 +140,44 @@ def test_skip_and_permanent_error(api_base: String) raises:
     assert_equal(polling.next_offset(), 201)
     try:
         polling.start(options=options)
-    except:
+    except error:
         assert_equal(polling.next_offset(), 201)
+        assert_true("Check the bot token" in String(error))
         return
     raise Error("permanent error unexpectedly retried")
+
+
+def test_polling_conflict(api_base: String) raises:
+    var polling = Polling(Bot("TEST_ONLY", api_base=api_base), Dispatcher())
+    try:
+        polling.start(options=PollingOptions(timeout_seconds=1, max_batches=1))
+    except error:
+        assert_equal(polling.next_offset(), 0)
+        assert_true("active webhook or another polling instance" in String(error))
+        return
+    raise Error("polling conflict unexpectedly retried")
+
+
+def test_stop_during_retry_delay(api_base: String) raises:
+    var polling = Polling(Bot("TEST_ONLY", api_base=api_base), Dispatcher())
+    polling.start(
+        options=PollingOptions(
+            timeout_seconds=1, max_batches=1, should_stop=stop_on_file
+        )
+    )
+    assert_equal(polling.next_offset(), 0)
+    assert_true(stop_on_file())
+
+
+def test_poll_request_http_timeout(api_base: String) raises:
+    var bot = Bot("TEST_ONLY", api_base=api_base)
+    try:
+        _ = bot.get_updates(timeout_seconds=0)
+    except error:
+        assert_equal(error.kind, "transport")
+        assert_equal(bot.client.timeout.total.value(), 90.0)
+        return
+    raise Error("slow response should exceed the polling HTTP deadline")
 
 
 def main() raises:
@@ -144,3 +190,6 @@ def main() raises:
     test_dialog(bot)
     test_polling(bot^)
     test_skip_and_permanent_error(api_base)
+    test_polling_conflict(api_base)
+    test_stop_during_retry_delay(api_base)
+    test_poll_request_http_timeout(api_base)

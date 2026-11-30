@@ -26,8 +26,10 @@ jobs:
         run: |
           pixi run --locked mojo build -I . tests/test_bot_api.mojo -o "$RUNNER_TEMP/mojogram-integration"
           pixi run --locked python3 tests/mock_telegram.py "$RUNNER_TEMP/mojogram-integration"
+          pixi run --locked mojo build -I . tests/test_text_api.mojo -o "$RUNNER_TEMP/mojogram-text-api"
+          pixi run --locked python3 -B tests/mock_text_api.py "$RUNNER_TEMP/mojogram-text-api"
       - name: Compile examples
         run: |
-          for example in echobot menu dialog; do
+          for example in echobot menu dialog context commands; do
             pixi run --locked mojo build -I . "examples/$example/main.mojo" -o "$RUNNER_TEMP/mojogram-$example"
           done

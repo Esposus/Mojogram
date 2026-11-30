@@ -1,12 +1,14 @@
+from std.logger import Level, Logger
 from std.time import time
 
 from .client import Bot
 from .dispatcher import Dispatcher
 from .errors import TelegramError
-from .types import Update
+from .types import BotFullInfo, Update
 
 
 comptime StopCondition = def() thin -> Bool
+comptime logger = Logger[Level.INFO](prefix="[mojogram.polling] ")
 
 
 struct PollingOptions(Copyable):
@@ -17,6 +19,7 @@ struct PollingOptions(Copyable):
     var max_retry_delay: Int
     var max_batches: Int
     var should_stop: Optional[StopCondition]
+    var log_events: Bool
 
     def __init__(
         out self,
@@ -26,12 +29,59 @@ struct PollingOptions(Copyable):
         max_retry_delay: Int = 60,
         max_batches: Int = -1,
         should_stop: Optional[StopCondition] = None,
+        log_events: Bool = True,
     ):
         self.timeout_seconds = timeout_seconds
         self.max_retries = max_retries
         self.max_retry_delay = max_retry_delay
         self.max_batches = max_batches
         self.should_stop = should_stop
+        self.log_events = log_events
+
+    def stopping(self) -> Bool:
+        if self.should_stop:
+            return self.should_stop.value()()
+        return False
+
+
+def _polling_error(var error: TelegramError) -> TelegramError:
+    if error.http_status == 401 or error.code.or_else(0) == 401:
+        error.description += ". Check the bot token and restart polling."
+    elif error.http_status == 409 or error.code.or_else(0) == 409:
+        error.description += (
+            ". Check for an active webhook or another polling instance."
+        )
+    return error^
+
+
+def _request_with_retry[Args: AnyType, T: Movable & Deinitable, //](
+    mut bot: Bot,
+    options: PollingOptions,
+    request: def(mut Bot, Args) raises TelegramError thin -> T,
+    args: Args,
+) raises TelegramError -> Optional[T]:
+    var delay = 1
+    for attempt in range(options.max_retries + 1):
+        if options.stopping():
+            return None
+        try:
+            return request(bot, args)
+        except error:
+            if attempt == options.max_retries or not error.is_retryable():
+                raise _polling_error(error^)
+            if error.is_rate_limit() and error.retry_after > options.max_retry_delay:
+                raise error^
+            var wait = delay
+            if error.is_rate_limit() and error.retry_after > 0:
+                wait = error.retry_after
+            if options.log_events:
+                logger.info(t"Retrying {error.method} in {wait}s")
+            for _ in range(wait):
+                if options.stopping():
+                    return None
+                time.sleep(1.0)
+            delay = min(options.max_retry_delay, delay * 2)
+    return None
 
 
 struct Polling:
@@ -41,51 +91,33 @@ struct Polling:
     var dispatcher: Dispatcher
     var _offset: Int
     var _username: String
+    var _usernames: List[String]
 
     def __init__(out self, var bot: Bot, var dispatcher: Dispatcher):
         self.bot = bot^
         self.dispatcher = dispatcher^
         self._offset = 0
         self._username = ""
+        self._usernames = List[String]()
 
     def next_offset(self) -> Int:
         """Returns the first unconfirmed offset for the next request."""
         return self._offset
 
-    def _stopping(self, options: PollingOptions) -> Bool:
-        if options.should_stop:
-            return options.should_stop.value()()
-        return False
-
-    def _fetch(
-        mut self, offset: Int, options: PollingOptions
-    ) raises TelegramError -> List[Update]:
-        var delay = 1
-        for attempt in range(options.max_retries + 1):
-            try:
-                return self.bot.get_updates(offset, options.timeout_seconds)
-            except err:
-                if attempt == options.max_retries or not err.is_retryable():
-                    raise err^
-                var wait = delay
-                if err.is_rate_limit() and err.retry_after > 0:
-                    if err.retry_after > options.max_retry_delay:
-                        raise err^
-                    wait = err.retry_after
-                for _ in range(wait):
-                    if self._stopping(options):
-                        return List[Update]()
-                    time.sleep(1.0)
-                delay = min(options.max_retry_delay, delay * 2)
-        return List[Update]()
-
     def _dispatch_batch(
         mut self, updates: List[Update], options: PollingOptions
     ) raises:
         for update in updates:
-            if self._stopping(options):
+            if options.stopping():
                 return
-            _ = self.dispatcher.dispatch(self.bot, update, self._username)
+            try:
+                _ = self.dispatcher.dispatch(
+                    self.bot, update, self._username, self._usernames
+                )
+            except error:
+                if options.log_events:
+                    logger.info(t"Dispatch failed at update_id={update.update_id}")
+                raise error^
             self._offset = update.update_id + 1
 
     def start(
@@ -112,21 +144,44 @@ struct Polling:
             or options.max_batches < -1
         ):
             raise Error("Invalid polling options")
-        if options.max_batches == 0 or self._stopping(options):
+        if options.max_batches == 0:
             return
 
-        var me = self.bot.get_me()
+        try:
+            self._run(skip_updates, options)
+        finally:
+            if options.log_events:
+                logger.info(t"Polling stopped at offset={self._offset}")
+
+    def _run(mut self, skip_updates: Bool, options: PollingOptions) raises:
+        def identify(
+            mut bot: Bot, startup_timeout: Float64
+        ) raises TelegramError -> BotFullInfo:
+            return bot.get_me_info(total_timeout=startup_timeout)
+
+        def fetch(
+            mut bot: Bot, cursor: Tuple[Int, Int]
+        ) raises TelegramError -> List[Update]:
+            return bot.get_updates(cursor[0], cursor[1])
+
+        var identity = _request_with_retry(self.bot, options, identify, 10.0)
+        if not identity:
+            return
+        ref me = identity.value()
         self._username = me.username.or_else("")
+        self._usernames = me.active_usernames.copy().or_else(List[String]())
         var skip_pending = skip_updates and self._offset == 0
         var batches = 0
 
-        while not self._stopping(options):
-            if options.max_batches >= 0 and batches >= options.max_batches:
+        while options.max_batches < 0 or batches < options.max_batches:
+            var offset = -1 if skip_pending else self._offset
+            var batch = _request_with_retry(
+                self.bot, options, fetch, (offset, options.timeout_seconds)
+            )
+            if not batch or options.stopping():
                 return
-            var updates = self._fetch(-1 if skip_pending else self._offset, options)
             batches += 1
-            if self._stopping(options):
-                return
+            ref updates = batch.value()
             if skip_pending:
                 for update in updates:
                     self._offset = update.update_id + 1

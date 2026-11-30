@@ -37,6 +37,8 @@ mojogram = { git = "https://github.com/Esposus/Mojogram.git", tag = "v0.2.0" }
 | [echobot](examples/echobot/main.mojo) | Обрабатывает `/start` и `/help`, отвечает на исходное сообщение и возвращает документ по `file_id` |
 | [menu](examples/menu/main.mojo) | По `/start` показывает inline-кнопку, подтверждает нажатие и редактирует сообщение |
 | [dialog](examples/dialog/main.mojo) | Запрашивает имя и подтверждение, поддерживает `/cancel` |
+| [context](examples/context/main.mojo) | Отправляет новое сообщение и reply из контекста обработчика |
+| [commands](examples/commands/main.mojo) | Регистрирует меню команд и показывает индикатор набора текста |
 
 Из корня репозитория соберите один из примеров и запустите его:
 
@@ -54,15 +56,16 @@ pixi run --locked /tmp/mojogram-echobot
 `router.on_message(echo, filter=MessageFilter(chat_id=123))`, а нажатие кнопки
 через `router.on_callback(show_status, data="status")`.
 
-Роутеры проверяются в порядке добавления в диспетчер. Внутри роутера для
-сообщения сначала ищется команда, затем подходящий обработчик сообщения.
+Диспетчер ищет команду во всех роутерах, затем ищет обработчик сообщения.
+В каждой группе обработчиков действует порядок добавления роутеров и маршрутов.
 Фильтр может проверять текст, чат, отправителя и дополнительный предикат.
 Зарегистрируйте обработчик без фильтра последним, чтобы использовать его как
 fallback, в том числе для сообщений без текста. Callback обрабатывается
 отдельно от сообщений.
 
-`/start аргумент` и `/start@имя_бота` распознаются как `start`. Имя бота
-берётся из `get_me()`. `parse_command(text)` возвращает также аргументы.
+`/start аргумент` и `/start@имя_бота` распознаются как `start`. Polling
+получает основное и активные имена бота через `get_me_info()`.
+`parse_command(text)` возвращает также аргументы.
 Если команда адресована другому боту, маршруты этого обновления пропускаются.
 
 ## Polling и ошибки
@@ -79,14 +82,20 @@ offset хранится в памяти, поэтому обработчики �
 учитывать повтор при перезапуске.
 
 `PollingOptions` задаёт таймаут запроса, число повторов и максимальную задержку.
-Перезапрашиваются временные ошибки получения обновлений. При `429` используется
+Лимит HTTP для получения обновлений включает таймаут Telegram и до пяти
+секунд на передачу. Временные ошибки `getMe` и `getUpdates` повторяются.
+При `401` проверьте токен, при `409` проверьте webhook и другие экземпляры.
+При `429` используется
 `retry_after`. Если Telegram требует ждать дольше настроенного лимита, ошибка
 передаётся вызывающему коду. Для остановки передайте `should_stop` или
 `max_batches`. Условие остановки проверяется между блокирующими запросами,
 при ожидании повтора и между событиями. `skip_updates=True` при начальном
-offset пропускает очередь ожидающих обновлений.
+offset пропускает очередь ожидающих обновлений. Параметр `log_events=False`
+отключает сообщения polling о повторах, остановке и сбоях обработчика.
 
-`Bot.get_me()` возвращает `User` и сохраняет ID бота в `bot.user_id`.
+`Bot.get_me()` возвращает прежнюю модель `User`. `Bot.get_me_info()`
+возвращает `BotFullInfo` с возможностями и активными именами бота.
+Оба метода сохраняют ID в `bot.user_id`.
 `TelegramError` содержит категорию, метод, HTTP-статус и, если Telegram их
 вернул, код и `retry_after`. Токен скрывается в диагностике.
 
@@ -95,9 +104,23 @@ offset пропускает очередь ожидающих обновлени
 - `send_message` и `reply_text` возвращают отправленный `Message`.
   `edit_message_text` возвращает изменённый `Message`, а `delete_message`
   возвращает результат удаления.
+- Текстовые методы принимают числовой ID чата или `ChatId("@channel")`
+  для канала или супергруппы, если это разрешает метод Telegram. В личном
+  чате используйте числовой ID. Для HTML передайте
+  `options=TextOptions(parse_mode=ParseMode.HTML)` и обработайте вставки
+  через `escape_html`. Параметры ответа можно явно задать с
+  `reply_parameters=ReplyParameters(message_id)`.
+- В обработчике создайте `var context = MessageContext(bot, update.message.value())`.
+  `context.answer(text)` отправит сообщение в текущий чат, а
+  `context.reply(text)` добавит ссылку на исходное сообщение.
+- `set_my_commands` принимает список `BotCommand` для меню. Вызов
+  `send_chat_action(chat_id)` показывает индикатор набора там, где Telegram
+  поддерживает это действие.
 - Inline-клавиатура передаётся через `keyboard=InlineKeyboardMarkup(rows)`.
-  В callback-хэндлере вызовите `answer_callback_query`, затем при необходимости
-  обновите сообщение.
+  Зарегистрированный callback-хэндлер сам вызывает `answer_callback_query`.
+  Для неизвестного маршрута диспетчер отправляет пустое подтверждение.
+  Перед редактированием сообщения из callback проверьте
+  `callback.has_accessible_message()`.
 - `send_photo` и `send_document` принимают существующий `file_id`.
   `upload_photo` и `upload_document` отправляют локальные файлы.
   `get_file` возвращает метаданные, а `download_file` — байты с ограничением
@@ -113,6 +136,8 @@ pixi run --locked mojo run -I . tests/test_types.mojo
 pixi run --locked mojo run -I . tests/test_runtime.mojo
 pixi run --locked mojo build -I . tests/test_bot_api.mojo -o /tmp/mojogram-integration
 pixi run --locked python3 tests/mock_telegram.py /tmp/mojogram-integration
+pixi run --locked mojo build -I . tests/test_text_api.mojo -o /tmp/mojogram-text-api
+pixi run --locked python3 -B tests/mock_text_api.py /tmp/mojogram-text-api
 ```
 
 Тесты используют JSON-фикстуры и HTTP-сервер на loopback. Токен Telegram не нужен.

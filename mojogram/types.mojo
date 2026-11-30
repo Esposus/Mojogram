@@ -23,6 +23,7 @@ struct Update(Copyable, Defaultable, Writable):
 
 struct Message(Copyable, Defaultable, Writable):
     var message_id: Int
+    var date: Optional[Int]
     var chat: Chat
     var `from`: Optional[User]
     var text: Optional[String]
@@ -33,6 +34,7 @@ struct Message(Copyable, Defaultable, Writable):
 
     def __init__(out self):
         self.message_id = 0
+        self.date = None
         self.chat = Chat()
         self.`from` = Optional[User]()
         self.text = None
@@ -69,6 +71,30 @@ struct User(Copyable, Defaultable):
     var supports_join_request_queries: Optional[Bool]
 
 
+@fieldwise_init
+struct BotFullInfo(Copyable, Defaultable):
+    """Represents the bot identity and capabilities returned by getMe."""
+
+    var id: Int
+    var is_bot: Bool
+    var first_name: String
+    var username: Optional[String]
+    var active_usernames: Optional[List[String]]
+    var can_join_groups: Optional[Bool]
+    var can_read_all_group_messages: Optional[Bool]
+    var supports_guest_queries: Optional[Bool]
+    var supports_inline_queries: Optional[Bool]
+    var inline_query_placeholder: Optional[String]
+    var needs_inline_query_location: Optional[Bool]
+    var can_connect_to_business: Optional[Bool]
+    var has_main_web_app: Optional[Bool]
+    var has_topics_enabled: Optional[Bool]
+    var allows_users_to_create_topics: Optional[Bool]
+    var has_topic_sidebar: Optional[Bool]
+    var can_manage_bots: Optional[Bool]
+    var supports_join_request_queries: Optional[Bool]
+
+
 struct Chat(Copyable, Defaultable):
     var id: Int
     var type: String
@@ -78,6 +104,7 @@ struct Chat(Copyable, Defaultable):
     var last_name: Optional[String]
     var is_forum: Optional[Bool]
     var is_direct_message: Optional[Bool]
+    var is_direct_messages: Optional[Bool]
 
 
 struct MessageId(Copyable, Defaultable):
@@ -120,6 +147,10 @@ struct CallbackQuery(Copyable, Defaultable):
     var chat_instance: String
     var data: Optional[String]
     var game_short_name: Optional[String]
+
+    def has_accessible_message(self) -> Bool:
+        """Checks whether this callback refers to an accessible chat message."""
+        return self.message and self.message.value().date.or_else(-1) != 0
 
 
 @fieldwise_init

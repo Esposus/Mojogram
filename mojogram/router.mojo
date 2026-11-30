@@ -61,6 +61,25 @@ def parse_command(text: String) -> Optional[Command]:
     )
 
 
+def _message_command(update: Update) -> Optional[Command]:
+    if update.message:
+        ref text = update.message.value().text
+        if text:
+            return parse_command(text.value())
+    return None
+
+
+def _addresses_bot(
+    command: Command, bot_username: String, bot_aliases: List[String]
+) -> Bool:
+    if command.username == "" or command.username == bot_username.lower():
+        return True
+    for alias in bot_aliases:
+        if command.username == alias.lower():
+            return True
+    return False
+
+
 @fieldwise_init
 struct CommandRoute(Copyable):
     var command: String
@@ -148,35 +167,49 @@ struct Router(Copyable):
         self.callbacks.append(CallbackRoute(handler, data^))
 
     def dispatch(
-        self, mut bot: Bot, update: Update, bot_username: String = ""
+        self,
+        mut bot: Bot,
+        update: Update,
+        bot_username: String = "",
+        bot_aliases: List[String] = [],
     ) raises -> Bool:
-        """Runs the first matching handler and propagates its errors."""
+        """Runs the first matching handler, giving commands precedence over messages."""
         if update.callback_query:
-            ref callback = update.callback_query.value()
-            for route in self.callbacks:
-                if not route.data or (
-                    callback.data and callback.data.value() == route.data.value()
-                ):
-                    route.handler(bot, update)
-                    return True
-            return False
+            return self._dispatch_callback(bot, update)
 
         if not update.message:
             return False
-        ref message = update.message.value()
-        if message.text:
-            var parsed = parse_command(message.text.value())
-            if parsed:
-                ref command = parsed.value()
-                if command.username != "" and command.username != bot_username.lower():
-                    return False
-                for route in self.commands:
-                    if command.name == route.command:
-                        route.handler(bot, update)
-                        return True
+        var parsed = _message_command(update)
+        if parsed:
+            ref command = parsed.value()
+            if not _addresses_bot(command, bot_username, bot_aliases):
+                return False
+            if self._dispatch_command(bot, update, command.name):
+                return True
+        return self._dispatch_message(bot, update)
 
+    def _dispatch_command(
+        self, mut bot: Bot, update: Update, name: String
+    ) raises -> Bool:
+        for route in self.commands:
+            if route.command == name:
+                route.handler(bot, update)
+                return True
+        return False
+
+    def _dispatch_message(self, mut bot: Bot, update: Update) raises -> Bool:
         for route in self.messages:
             if route.filter.matches(update):
+                route.handler(bot, update)
+                return True
+        return False
+
+    def _dispatch_callback(self, mut bot: Bot, update: Update) raises -> Bool:
+        ref callback = update.callback_query.value()
+        for route in self.callbacks:
+            if not route.data or (
+                callback.data and callback.data.value() == route.data.value()
+            ):
                 route.handler(bot, update)
                 return True
         return False

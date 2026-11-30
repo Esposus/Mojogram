@@ -8,8 +8,10 @@ from floki.timeout import Timeout
 
 from .errors import TelegramError
 from .files import _multipart, _safe_file_path
+from .message_options import BotCommand, ChatId, ParseMode, ReplyParameters, TextOptions
 from .state import MemoryStorage
 from .types import (
+    BotFullInfo,
     InlineKeyboardMarkup,
     Message,
     MessageId,
@@ -97,15 +99,28 @@ struct Bot:
     def _get[
         T: Defaultable & Copyable & Deinitable
     ](
-        mut self, method: String, query: Dict[String, String] = {}
+        mut self,
+        method: String,
+        query: Dict[String, String] = {},
+        *,
+        total_timeout: Optional[Float64] = None,
     ) raises TelegramError -> T:
         var response: Response
+        var previous_timeout = self.client.timeout.total
+        if total_timeout and total_timeout.value() > 0.0:
+            var requested = total_timeout.value()
+            var configured = previous_timeout.or_else(requested)
+            self.client.timeout.total = (
+                min(requested, configured) if configured > 0.0 else requested
+            )
         try:
             response = self.client.get(self._api_url() + method, query_parameters=query)
         except:
             raise TelegramError(
                 "transport", method.copy(), 0, None, "HTTP request failed", 0
             )
+        finally:
+            self.client.timeout.total = previous_timeout
         return self._decode[T](response, method)
 
     def _post[
@@ -147,13 +162,22 @@ struct Bot:
                 "timeout": String(timeout_seconds),
                 "allowed_updates": '["message","callback_query"]',
             },
+            total_timeout=Float64(max(timeout_seconds, 0)) + 5.0,
         )
 
     def get_me(mut self) raises TelegramError -> User:
-        """Returns the bot identity, including its username when present."""
+        """Returns the legacy User view of the bot identity."""
         var user = self._get[User]("getMe")
         self.user_id = user.id
         return user^
+
+    def get_me_info(
+        mut self, *, total_timeout: Optional[Float64] = None
+    ) raises TelegramError -> BotFullInfo:
+        """Returns the full bot identity, capabilities and active usernames."""
+        var identity = self._get[BotFullInfo]("getMe", total_timeout=total_timeout)
+        self.user_id = identity.id
+        return identity^
 
     def _add_keyboard(
         self, mut data: Object, method: String, keyboard: Optional[InlineKeyboardMarkup]
@@ -186,46 +210,113 @@ struct Bot:
 
     def send_message(
         mut self,
-        chat_id: Int,
+        chat_id: ChatId,
         text: String,
         *,
         keyboard: Optional[InlineKeyboardMarkup] = None,
         reply_to: Optional[Int] = None,
+        options: TextOptions = TextOptions(),
+        reply_parameters: Optional[ReplyParameters] = None,
     ) raises TelegramError -> Message:
-        """Sends a message, optionally as a reply or with callback buttons."""
-        var data: Object = {"chat_id": chat_id, "text": text}
-        if reply_to:
-            var reply: Object = {"message_id": reply_to.value()}
-            data["reply_parameters"] = Value(reply^)
+        """Sends a text message with optional formatting, reply, and buttons."""
+        var data: Object = {"chat_id": chat_id._to_json(), "text": text}
+        options._add_to(data)
+        if reply_parameters:
+            if reply_to:
+                raise TelegramError(
+                    "input", "sendMessage", 0, None, "Specify one reply target", 0
+                )
+            data["reply_parameters"] = reply_parameters.value()._to_json()
+        elif reply_to:
+            data["reply_parameters"] = ReplyParameters(reply_to.value())._to_json()
         self._add_keyboard(data, "sendMessage", keyboard)
         return self._post[Message]("sendMessage", data)
 
     def reply_text(
-        mut self, chat_id: Int, reply_message_id: Int, text: String
+        mut self,
+        chat_id: ChatId,
+        reply_message_id: Int,
+        text: String,
+        *,
+        keyboard: Optional[InlineKeyboardMarkup] = None,
+        options: TextOptions = TextOptions(),
     ) raises TelegramError -> Message:
         """Sends a text reply to a message in the same chat."""
-        return self.send_message(chat_id, text, reply_to=reply_message_id)
+        return self.send_message(
+            chat_id, text, keyboard=keyboard, reply_to=reply_message_id, options=options
+        )
+
+    def reply_text(
+        mut self,
+        chat_id: ChatId,
+        reply_parameters: ReplyParameters,
+        text: String,
+        *,
+        keyboard: Optional[InlineKeyboardMarkup] = None,
+        options: TextOptions = TextOptions(),
+    ) raises TelegramError -> Message:
+        """Sends a text reply with explicit Telegram reply parameters."""
+        return self.send_message(
+            chat_id,
+            text,
+            keyboard=keyboard,
+            options=options,
+            reply_parameters=reply_parameters.copy(),
+        )
 
     def edit_message_text(
         mut self,
-        chat_id: Int,
+        chat_id: ChatId,
         message_id: Int,
         text: String,
         *,
         keyboard: Optional[InlineKeyboardMarkup] = None,
+        parse_mode: Optional[ParseMode] = None,
     ) raises TelegramError -> Message:
         """Edits a message previously sent by the bot in a chat."""
-        var data: Object = {"chat_id": chat_id, "message_id": message_id, "text": text}
+        var data: Object = {
+            "chat_id": chat_id._to_json(),
+            "message_id": message_id,
+            "text": text,
+        }
+        if parse_mode:
+            data["parse_mode"] = parse_mode.value()._to_json()
         self._add_keyboard(data, "editMessageText", keyboard)
         return self._post[Message]("editMessageText", data)
 
     def delete_message(
-        mut self, chat_id: Int, message_id: Int
+        mut self, chat_id: ChatId, message_id: Int
     ) raises TelegramError -> Bool:
         """Deletes a chat message if Telegram permits the bot to do so."""
         return self._post[Bool](
-            "deleteMessage", {"chat_id": chat_id, "message_id": message_id}
+            "deleteMessage", {"chat_id": chat_id._to_json(), "message_id": message_id}
         )
+
+    def set_my_commands(
+        mut self, commands: List[BotCommand]
+    ) raises TelegramError -> Bool:
+        """Replaces the default command list displayed by Telegram clients."""
+        var entries = Array()
+        for command in commands:
+            var entry: Object = {
+                "command": command.command,
+                "description": command.description,
+            }
+            entries.append(Value(entry^))
+        return self._post[Bool]("setMyCommands", {"commands": Value(entries^)})
+
+    def send_chat_action(
+        mut self,
+        chat_id: ChatId,
+        action: String = "typing",
+        *,
+        message_thread_id: Optional[Int] = None,
+    ) raises TelegramError -> Bool:
+        """Displays a temporary activity status in a supported chat."""
+        var data: Object = {"chat_id": chat_id._to_json(), "action": action}
+        if message_thread_id:
+            data["message_thread_id"] = Value(message_thread_id.value())
+        return self._post[Bool]("sendChatAction", data)
 
     def answer_callback_query(
         mut self, callback_id: String, text: Optional[String] = None

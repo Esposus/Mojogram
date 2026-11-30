@@ -2,7 +2,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from emberjson import from_json
 from mojogram.client import _decode_response
-from mojogram.types import Update, User
+from mojogram.types import BotFullInfo, Update, User
 
 
 def test_decodes_text_and_reply() raises:
@@ -61,6 +61,51 @@ def test_decodes_inline_callback_without_message() raises:
     assert_equal(callback.id, "cb")
     assert_equal(callback.data.value(), "status")
     assert_false(callback.message)
+    assert_false(callback.has_accessible_message())
+
+
+def test_callback_distinguishes_accessible_and_deleted_messages() raises:
+    var update = from_json[Update](
+        """
+        {"update_id":104,"callback_query":{"id":"cb",
+          "from":{"id":123,"is_bot":false,"first_name":"Tester"},
+          "message":{"chat":{"id":42,"type":"channel","is_direct_messages":true},
+            "message_id":12,"date":0},
+          "chat_instance":"chat","data":"status"}}
+        """
+    )
+    ref callback = update.callback_query.value()
+    assert_false(callback.has_accessible_message())
+    assert_true(callback.message.value().chat.is_direct_messages.value())
+    callback.message.value().date = 1_800_000_000
+    assert_true(callback.has_accessible_message())
+
+
+def test_get_me_supports_both_identity_payloads() raises:
+    var legacy = _decode_response[BotFullInfo](
+        200,
+        '{"ok":true,"result":{"id":7,"is_bot":true,"first_name":"Mojo","username":"OldBot"}}',
+        "getMe",
+        "TEST_ONLY",
+    )
+    assert_equal(legacy.username.value(), "OldBot")
+    assert_false(legacy.active_usernames)
+
+    var current = _decode_response[BotFullInfo](
+        200,
+        """
+        {"ok":true,"result":{"id":7,"is_bot":true,"first_name":"Mojo","username":"MainBot",
+          "active_usernames":["MainBot","SecondBot"],"has_topic_sidebar":true,
+          "can_join_groups":true,"needs_inline_query_location":false}}
+        """,
+        "getMe",
+        "TEST_ONLY",
+    )
+    assert_equal(current.id, 7)
+    assert_equal(current.active_usernames.value()[1], "SecondBot")
+    assert_true(current.has_topic_sidebar.value())
+    assert_true(current.can_join_groups.value())
+    assert_false(current.needs_inline_query_location.value())
 
 
 def test_get_me_optional_fields_and_missing_result() raises:
