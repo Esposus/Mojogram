@@ -9,7 +9,7 @@ comptime logger = Logger[Level.INFO](prefix="[mojogram.echobot.main] ")
 
 def start(mut bot: Bot, update: Update) raises:
     ref message = update.message.value()
-    bot.send_message(
+    _ = bot.send_message(
         message.chat.id,
         "Привет! Отправь текст, и я повторю его. /help — справка.",
     )
@@ -17,7 +17,7 @@ def start(mut bot: Bot, update: Update) raises:
 
 def help_command(mut bot: Bot, update: Update) raises:
     ref message = update.message.value()
-    bot.send_message(
+    _ = bot.send_message(
         message.chat.id,
         "/start — приветствие\n/help — справка\nОстальной текст я повторяю.",
     )
@@ -25,7 +25,10 @@ def help_command(mut bot: Bot, update: Update) raises:
 
 def echo(mut bot: Bot, update: Update) raises:
     ref message = update.message.value()
-    bot.send_message(message.chat.id, message.text.value())
+    if message.document:
+        _ = bot.send_document(message.chat.id, message.document.value().file_id)
+    elif message.text:
+        _ = bot.reply_text(message.chat.id, message.message_id, message.text.value())
 
 
 def main() raises:

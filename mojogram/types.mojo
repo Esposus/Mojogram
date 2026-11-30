@@ -10,10 +10,12 @@ struct UpdateResponse(Defaultable, Movable):
 struct Update(Copyable, Defaultable, Writable):
     var update_id: Int
     var message: Optional[Message]
+    var callback_query: Optional[CallbackQuery]
 
     def __init__(out self):
         self.update_id = 0
         self.message = Optional[Message]()
+        self.callback_query = None
 
     def write_to(self, mut writer: Some[Writer]):
         writer.write(t"Update(update_id={self.update_id}, message={self.message})")
@@ -24,15 +26,25 @@ struct Message(Copyable, Defaultable, Writable):
     var chat: Chat
     var `from`: Optional[User]
     var text: Optional[String]
+    var reply_to_message: Optional[RepliedMessage]
+    var caption: Optional[String]
+    var photo: Optional[List[PhotoSize]]
+    var document: Optional[Document]
 
     def __init__(out self):
         self.message_id = 0
         self.chat = Chat()
         self.`from` = Optional[User]()
-        self.text = Optional[String]()
+        self.text = None
+        self.reply_to_message = None
+        self.caption = None
+        self.photo = None
+        self.document = None
 
     def write_to(self, mut writer: Some[Writer]):
-        writer.write(t"Message(id={self.message_id}, chat_id={self.chat.id}, text={self.text})")
+        writer.write(
+            t"Message(id={self.message_id}, chat_id={self.chat.id}, text={self.text})"
+        )
 
 
 @fieldwise_init
@@ -43,7 +55,7 @@ struct User(Copyable, Defaultable):
     var last_name: Optional[String]
     var username: Optional[String]
     var language_code: Optional[String]
-    var is_premuim: Optional[Bool]
+    var is_premium: Optional[Bool]
     var added_to_attachment_menu: Optional[Bool]
     var can_join_groups: Optional[Bool]
     var can_read_all_group_messages: Optional[Bool]
@@ -68,7 +80,7 @@ struct Chat(Copyable, Defaultable):
     var is_direct_message: Optional[Bool]
 
 
-struct MessageId(Defaultable, Movable):
+struct MessageId(Copyable, Defaultable):
     var message_id: Int
 
     def __init__(out self):
@@ -76,20 +88,81 @@ struct MessageId(Defaultable, Movable):
 
 
 struct ResponseParameters(Movable):
-    var retry_after: Int
+    var retry_after: Optional[Int]
+    var migrate_to_chat_id: Optional[Int]
 
     def __init__(out self):
-        self.retry_after = 0
+        self.retry_after = None
+        self.migrate_to_chat_id = None
 
 
 struct TelegramResponse[T: Defaultable & Deinitable & Movable](Defaultable, Movable):
     var ok: Bool
     var result: Optional[Self.T]
     var error_code: Optional[Int]
+    var description: Optional[String]
     var parameters: Optional[ResponseParameters]
 
     def __init__(out self):
         self.ok = False
         self.result = Optional[Self.T]()
         self.error_code = Optional[Int]()
+        self.description = Optional[String]()
         self.parameters = Optional[ResponseParameters]()
+
+
+@fieldwise_init
+struct CallbackQuery(Copyable, Defaultable):
+    var id: String
+    var `from`: User
+    var message: Optional[Message]
+    var inline_message_id: Optional[String]
+    var chat_instance: String
+    var data: Optional[String]
+    var game_short_name: Optional[String]
+
+
+@fieldwise_init
+struct InlineKeyboardButton(Copyable):
+    var text: String
+    var callback_data: String
+
+
+@fieldwise_init
+struct InlineKeyboardMarkup(Copyable):
+    var inline_keyboard: List[List[InlineKeyboardButton]]
+
+
+@fieldwise_init
+struct RepliedMessage(Copyable, Defaultable):
+    """Represents the immediate reply target without recursive nesting."""
+
+    var message_id: Int
+    var chat: Chat
+    var text: Optional[String]
+
+
+@fieldwise_init
+struct PhotoSize(Copyable, Defaultable):
+    var file_id: String
+    var file_unique_id: String
+    var width: Int
+    var height: Int
+    var file_size: Optional[Int]
+
+
+@fieldwise_init
+struct Document(Copyable, Defaultable):
+    var file_id: String
+    var file_unique_id: String
+    var file_name: Optional[String]
+    var mime_type: Optional[String]
+    var file_size: Optional[Int]
+
+
+@fieldwise_init
+struct TelegramFile(Copyable, Defaultable):
+    var file_id: String
+    var file_unique_id: String
+    var file_size: Optional[Int]
+    var file_path: Optional[String]

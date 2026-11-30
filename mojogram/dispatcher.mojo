@@ -15,10 +15,12 @@ struct Dispatcher:
 
     def include_router(mut self, var router: Router):
         self.routers.append(router^)
-    
-    def dispatch(self, mut bot: Bot, imm update: Update) raises -> Bool:
+
+    def dispatch(
+        self, mut bot: Bot, update: Update, bot_username: String = ""
+    ) raises -> Bool:
         for router in self.routers:
-            if router.dispatch(bot, update):
+            if router.dispatch(bot, update, bot_username):
                 return True
 
         return False

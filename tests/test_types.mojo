@@ -1,51 +1,106 @@
-from std.testing import TestSuite, assert_equal, assert_true, assert_false
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from emberjson import from_json
-from mojogram.types import Update
+from mojogram.client import _decode_response
+from mojogram.types import Update, User
 
 
-def test_decodes_text_message() raises:
-    var update = from_json[Update]("""
-        {
-            "update_id": 100, 
-                "message": {
-                    "message_id": 42,
-                    "chat": {
-                        "id": 123
-                    },
-                    "text": "hello"
-                }
-        }
-    """)
+def test_decodes_text_and_reply() raises:
+    var update = from_json[Update](
+        """
+        {"update_id":100,"message":{"message_id":42,
+          "chat":{"id":123,"type":"private"},"text":"hello",
+          "reply_to_message":{"message_id":41,"chat":{"id":123,"type":"private"},"text":"original"}}}
+    """
+    )
     assert_equal(update.update_id, 100)
-    assert_true(update.message)
-
     ref message = update.message.value()
     assert_equal(message.message_id, 42)
     assert_equal(message.chat.id, 123)
-    assert_true(message.text)
     assert_equal(message.text.value(), "hello")
+    assert_equal(message.reply_to_message.value().message_id, 41)
 
 
-def test_decodes_empty_text_message() raises:
-    var update = from_json[Update]("""
-        {
-            "update_id": 100, 
-                "message": {
-                    "message_id": 42,
-                    "chat": {
-                        "id": 123
-                    }
-                }
-        }
-    """)
-    assert_equal(update.update_id, 100)
-    assert_true(update.message)
-
+def test_decodes_photo_without_text() raises:
+    var update = from_json[Update](
+        """
+        {"update_id":101,"message":{"message_id":43,
+          "chat":{"id":123,"type":"private"},
+          "photo":[{"file_id":"photo-id","file_unique_id":"unique","width":100,"height":200}]}}
+    """
+    )
     ref message = update.message.value()
-    assert_equal(message.message_id, 42)
-    assert_equal(message.chat.id, 123)
     assert_false(message.text)
+    assert_equal(message.photo.value()[0].file_id, "photo-id")
+
+
+def test_decodes_document_without_text() raises:
+    var update = from_json[Update](
+        """
+        {"update_id":102,"message":{"message_id":44,
+          "chat":{"id":123,"type":"private"},"caption":"notes",
+          "document":{"file_id":"doc-id","file_unique_id":"unique","file_name":"notes.txt"}}}
+    """
+    )
+    ref message = update.message.value()
+    assert_false(message.text)
+    assert_equal(message.document.value().file_name.value(), "notes.txt")
+    assert_equal(message.caption.value(), "notes")
+
+
+def test_decodes_inline_callback_without_message() raises:
+    var update = from_json[Update](
+        """
+        {"update_id":103,"callback_query":{"id":"cb",
+          "from":{"id":123,"is_bot":false,"first_name":"Tester"},
+          "inline_message_id":"inline","chat_instance":"chat","data":"status"}}
+    """
+    )
+    assert_false(update.message)
+    ref callback = update.callback_query.value()
+    assert_equal(callback.id, "cb")
+    assert_equal(callback.data.value(), "status")
+    assert_false(callback.message)
+
+
+def test_get_me_optional_fields_and_missing_result() raises:
+    var me = _decode_response[User](
+        200,
+        '{"ok":true,"result":{"id":7,"is_bot":true,"first_name":"Mojogram"}}',
+        "getMe",
+        "TEST_ONLY",
+    )
+    assert_equal(me.id, 7)
+    assert_true(me.is_bot)
+    assert_false(me.username)
+    try:
+        _ = _decode_response[User](200, '{"ok":true}', "getMe", "TEST_ONLY")
+    except error:
+        assert_equal(error.kind, "decode")
+        assert_equal(error.description, "Missing result")
+        return
+    raise Error("expected missing Telegram result")
+
+
+def test_api_error_redacts_token_and_reads_retry_after() raises:
+    try:
+        _ = _decode_response[User](
+            429,
+            (
+                '{"ok":false,"error_code":429,"description":"rate limited: TEST_ONLY",'
+                '"parameters":{"retry_after":2}}'
+            ),
+            "getMe",
+            "TEST_ONLY",
+        )
+    except error:
+        assert_equal(error.kind, "api")
+        assert_equal(error.code.value(), 429)
+        assert_equal(error.retry_after, 2)
+        assert_equal(error.description, "rate limited: [REDACTED]")
+        assert_true(error.is_retryable())
+        return
+    raise Error("expected Telegram rate limit")
 
 
 def main() raises:

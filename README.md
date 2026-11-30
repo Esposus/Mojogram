@@ -1,69 +1,118 @@
 # Mojogram
 
-## Запуск echobot
+Mojogram — библиотека для Telegram-ботов на Mojo. Поддерживает синхронный
+long polling, команды, фильтры, inline-кнопки, файлы и диалоги с состоянием в памяти.
 
-Основной интерфейс получения обновлений — `Polling`: он владеет `Bot`
-и `Dispatcher`, а `start()` запускает последовательную обработку.
-Пример находится в `examples/echobot/main.mojo`: `/start` показывает
-приветствие, `/help` — справку, остальные текстовые сообщения повторяются.
+## Установка в проект Pixi
 
-Из корня репозитория:
+Mojogram собирается на Linux x86-64 с Mojo 1.2.0. Добавьте в `pixi.toml`
+своего приложения:
+
+```toml
+[workspace]
+name = "my-bot"
+channels = ["https://repo.prefix.dev/modular-community", "https://conda.modular.com/max", "conda-forge"]
+platforms = ["linux-64"]
+preview = ["pixi-build"]
+
+[dependencies]
+mojo = "=1.2.0"
+mojogram = { path = "../Mojogram" }
+```
+
+Для установки по тегу укажите Git-источник вместо локального пути:
+
+```toml
+mojogram = { git = "https://github.com/Esposus/Mojogram.git", tag = "v0.2.0" }
+```
+
+Выполните `pixi install`, затем `pixi run mojo build main.mojo -o bot`.
+В приложении импортируйте `Bot`, `Dispatcher`, `Polling` и `Router` из `mojogram`.
+При запуске передайте токен через переменную окружения `TOKEN`.
+
+## Примеры
+
+| Пример | Что делает |
+| --- | --- |
+| [echobot](examples/echobot/main.mojo) | Обрабатывает `/start` и `/help`, отвечает на исходное сообщение и возвращает документ по `file_id` |
+| [menu](examples/menu/main.mojo) | По `/start` показывает inline-кнопку, подтверждает нажатие и редактирует сообщение |
+| [dialog](examples/dialog/main.mojo) | Запрашивает имя и подтверждение, поддерживает `/cancel` |
+
+Из корня репозитория соберите один из примеров и запустите его:
 
 ```bash
-pixi run mojo build -I . examples/echobot/main.mojo -o examples/echobot/main
+pixi run --locked mojo build -I . examples/echobot/main.mojo -o /tmp/mojogram-echobot
 read -rs -p 'Telegram bot token: ' TOKEN
 export TOKEN
-pixi run ./examples/echobot/main
+pixi run --locked /tmp/mojogram-echobot
 ```
 
-`TOKEN` читается при запуске; без него пример завершится до создания
-HTTP-клиента. Не добавляйте токен в исходники и команды, сохраняемые в истории.
+## Маршруты и обработчики
 
-Сборка приложения выполняется в таком порядке:
+Подпись обработчика — `def(mut Bot, Update) raises thin -> None`. Зарегистрируйте
+команду через `router.on_command("start", start)`, сообщение через
+`router.on_message(echo, filter=MessageFilter(chat_id=123))`, а нажатие кнопки
+через `router.on_callback(show_status, data="status")`.
 
-```mojo
-var dispatcher = Dispatcher()
-dispatcher.include_router(router^)
-var polling = Polling(bot^, dispatcher^)
-polling.start()
-```
+Роутеры проверяются в порядке добавления в диспетчер. Внутри роутера для
+сообщения сначала ищется команда, затем подходящий обработчик сообщения.
+Фильтр может проверять текст, чат, отправителя и дополнительный предикат.
+Зарегистрируйте обработчик без фильтра последним, чтобы использовать его как
+fallback, в том числе для сообщений без текста. Callback обрабатывается
+отдельно от сообщений.
 
-Здесь `bot` и настроенный `router` созданы заранее. После передачи через `^`
-приложение больше не обращается к исходным переменным.
+`/start аргумент` и `/start@имя_бота` распознаются как `start`. Имя бота
+берётся из `get_me()`. `parse_command(text)` возвращает также аргументы.
+Если команда адресована другому боту, маршруты этого обновления пропускаются.
 
-Функция `start_polling` удалена. Для миграции замените импорт на
-`from mojogram import Polling`, создайте `Polling(bot^, dispatcher^)`
-и вызовите `start()` у сохранённого экземпляра, как в примере выше.
-Диспетчер теперь передаётся во владение Polling, поэтому после `dispatcher^`
-исходная переменная больше не используется.
+## Polling и ошибки
 
-`start()` блокирует вызывающий поток и передаёт ошибки вызывающему коду.
-Остановка и повторы после ошибок пока не реализованы.
-`Polling.start(skip_updates=True)` пока обрабатывает последнее ожидающее
-обновление, а не удаляет всю очередь; полную очистку очереди предстоит добавить.
-Команды в этом примере регистрируются со слешем под текущую реализацию Router;
-точный разбор команд и их аргументов — отдельная задача.
+Создайте `Bot`, добавьте настроенный роутер через
+`dispatcher.include_router(router^)` и передайте их в
+`Polling(bot^, dispatcher^)`. При миграции с `start_polling`
+вызовите `polling.start()` на этом экземпляре.
 
-## Структура
+`start()` блокирует текущий поток. Успешно обработанные события и события
+без маршрута продвигают offset. Ошибка хэндлера останавливает обработку.
+Повторный `start()` на том же объекте начнёт с неудачного события. Состояние
+offset хранится в памяти, поэтому обработчики с внешними эффектами должны
+учитывать повтор при перезапуске.
+
+`PollingOptions` задаёт таймаут запроса, число повторов и максимальную задержку.
+Перезапрашиваются временные ошибки получения обновлений. При `429` используется
+`retry_after`. Если Telegram требует ждать дольше настроенного лимита, ошибка
+передаётся вызывающему коду. Для остановки передайте `should_stop` или
+`max_batches`. Условие остановки проверяется между блокирующими запросами,
+при ожидании повтора и между событиями. `skip_updates=True` при начальном
+offset пропускает очередь ожидающих обновлений.
+
+`Bot.get_me()` возвращает `User` и сохраняет ID бота в `bot.user_id`.
+`TelegramError` содержит категорию, метод, HTTP-статус и, если Telegram их
+вернул, код и `retry_after`. Токен скрывается в диагностике.
+
+## Сообщения, файлы и состояние
+
+- `send_message` и `reply_text` возвращают отправленный `Message`.
+  `edit_message_text` возвращает изменённый `Message`, а `delete_message`
+  возвращает результат удаления.
+- Inline-клавиатура передаётся через `keyboard=InlineKeyboardMarkup(rows)`.
+  В callback-хэндлере вызовите `answer_callback_query`, затем при необходимости
+  обновите сообщение.
+- `send_photo` и `send_document` принимают существующий `file_id`.
+  `upload_photo` и `upload_document` отправляют локальные файлы.
+  `get_file` возвращает метаданные, а `download_file` — байты с ограничением
+  размера. Файлы буферизуются в памяти.
+- `bot.dialogs` хранит `DialogState` по ID бота, чата и пользователя.
+  Используйте `get`, `set` и `clear`. Состояние сбрасывается с завершением
+  процесса.
+
+## Проверки
 
 ```bash
-Mojogram/
-├── mojogram/
-│   ├── client.mojo          # Bot: методы Telegram API
-│   ├── types.mojo           # Update, Message, Chat...
-│   ├── polling.mojo         # получение обновлений и offset
-│   └── errors.mojo          # ошибки библиотеки
-├── examples/
-│   └── echobot/
-│       └── main.mojo        # запуск и обработчики конкретного бота
-├── tests/
-├── pixi.toml
-└── README.md
+pixi run --locked mojo run -I . tests/test_types.mojo
+pixi run --locked mojo run -I . tests/test_runtime.mojo
+pixi run --locked mojo build -I . tests/test_bot_api.mojo -o /tmp/mojogram-integration
+pixi run --locked python3 tests/mock_telegram.py /tmp/mojogram-integration
 ```
 
-## TODO:
-
-- `Bot` Выполнить запрос к Telegram.
-- `Polling` Получить обновления и подтвердить обработанные.
-- `Dispatcher` Передать обновление подходящим обработчикам.
-- `Router` Объединить обработчики и их фильтры: команды, сообщения, кнопки.
+Тесты используют JSON-фикстуры и HTTP-сервер на loopback. Токен Telegram не нужен.

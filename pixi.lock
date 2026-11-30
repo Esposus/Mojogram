@@ -2,7 +2,7 @@ version: 7
 platforms:
 - name: linux-64
   virtual-packages:
-  - __unix=0=0
+  - __unix=0
   - __linux=4.18
   - __glibc=2.28
   - __archspec=0=x86_64
@@ -71,12 +71,12 @@ environments:
       - conda: https://conda.modular.com/max/linux-64/mojo-compiler-1.2.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mblack-26.7.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mojo-python-1.2.0-release.conda
-      - conda_source: curl_wrapper[1651e7d2] @ git+https://github.com/thatstoasty/mojo-curl?subdirectory=shim&tag=v0.4.7#10e8fd561ae22b8e1e5d3d2280514f9abddba278
-      - conda_source: emberjson[48784bdf] @ git+https://github.com/bgreni/emberjson?tag=0.5.0#7d1c9acdccae440a67cacf3afb3046242de95090
-      - conda_source: emberserde[eb21107f] @ git+https://github.com/bgreni/emberserde?tag=0.2.0#7fe1cb953d4585ed8cd0462fd7a7147c664a4791
-      - conda_source: floki[65f235dc] @ git+https://github.com/thatstoasty/floki?tag=v0.4.2#4a942c2670a7980668183086610f4c0716e0c8f1
-      - conda_source: mojo-curl[2bc6c83a] @ git+https://github.com/thatstoasty/mojo-curl?tag=v0.4.7#10e8fd561ae22b8e1e5d3d2280514f9abddba278
-      - conda_source: mojo_datetime[1e316f8f] @ git+https://github.com/thatstoasty/mojo_datetime?rev=1.2.0#58139c3f59ceb78a2a275f1e6953b403bc478c76
+      - conda_source: curl_wrapper[600d9f9b] @ git+https://github.com/thatstoasty/mojo-curl?subdirectory=shim&tag=v0.4.7#10e8fd561ae22b8e1e5d3d2280514f9abddba278
+      - conda_source: emberjson[d2845d61] @ git+https://github.com/bgreni/emberjson?tag=0.5.0#7d1c9acdccae440a67cacf3afb3046242de95090
+      - conda_source: emberserde[b60db99d] @ git+https://github.com/bgreni/emberserde?tag=0.2.0#7fe1cb953d4585ed8cd0462fd7a7147c664a4791
+      - conda_source: floki[ea21bec0] @ git+https://github.com/thatstoasty/floki?tag=v0.4.2#4a942c2670a7980668183086610f4c0716e0c8f1
+      - conda_source: mojo-curl[6bdb1d7e] @ git+https://github.com/thatstoasty/mojo-curl?tag=v0.4.7#10e8fd561ae22b8e1e5d3d2280514f9abddba278
+      - conda_source: mojo_datetime[707e8767] @ git+https://github.com/thatstoasty/mojo_datetime?rev=1.2.0#58139c3f59ceb78a2a275f1e6953b403bc478c76
 packages:
 - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
   build_number: 20
@@ -1050,7 +1050,7 @@ packages:
   run_exports: {}
   size: 26506
   timestamp: 1792101239805
-- conda_source: curl_wrapper[1651e7d2] @ git+https://github.com/thatstoasty/mojo-curl?subdirectory=shim&tag=v0.4.7#10e8fd561ae22b8e1e5d3d2280514f9abddba278
+- conda_source: curl_wrapper[600d9f9b] @ git+https://github.com/thatstoasty/mojo-curl?subdirectory=shim&tag=v0.4.7#10e8fd561ae22b8e1e5d3d2280514f9abddba278
   version: 0.1.0
   build: ha35fb5c_0
   subdir: linux-64
@@ -1059,10 +1059,10 @@ packages:
     c_stdlib_version: '2.28'
     target_platform: linux-64
   depends:
-  - libstdcxx >=16
-  - libgcc >=16
   - __glibc >=2.28,<3.0.a0
   - libcurl >=8.23.0,<9.0a0
+  - libgcc >=16
+  - libstdcxx >=16
   build_packages:
   - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/binutils_impl_linux-64-2.46.1-default_hfdba357_103.conda
@@ -1123,15 +1123,15 @@ packages:
   - conda: https://conda.anaconda.org/conda-forge/linux-64/openssl-3.6.5-h781a0a9_0.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/zstd-1.5.7-hb78ec9c_7.conda
   - conda: https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.10.23-hbd8a1cb_0.conda
-- conda_source: emberjson[48784bdf] @ git+https://github.com/bgreni/emberjson?tag=0.5.0#7d1c9acdccae440a67cacf3afb3046242de95090
+- conda_source: emberjson[d2845d61] @ git+https://github.com/bgreni/emberjson?tag=0.5.0#7d1c9acdccae440a67cacf3afb3046242de95090
   version: 0.5.0
   build: hb0f4dca_0
   subdir: linux-64
   variants:
     target_platform: linux-64
   depends:
-  - mojo-compiler ==1.2.0
   - emberserde
+  - mojo-compiler ==1.2.0
   source_depends:
     emberserde:
       git: https://github.com/bgreni/EmberSerde.git
@@ -1161,7 +1161,7 @@ packages:
   - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
   - conda: https://conda.modular.com/max/linux-64/mojo-compiler-1.2.0-release.conda
   - conda: https://conda.modular.com/max/noarch/mojo-python-1.2.0-release.conda
-  - conda_source: emberserde[eb21107f] @ git+https://github.com/bgreni/emberserde?tag=0.2.0#7fe1cb953d4585ed8cd0462fd7a7147c664a4791
+  - conda_source: emberserde[b60db99d] @ git+https://github.com/bgreni/emberserde?tag=0.2.0#7fe1cb953d4585ed8cd0462fd7a7147c664a4791
   host_packages:
   - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/bzip2-1.0.8-hda65f42_10.conda
@@ -1187,7 +1187,7 @@ packages:
   - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
   - conda: https://conda.modular.com/max/linux-64/mojo-compiler-1.2.0-release.conda
   - conda: https://conda.modular.com/max/noarch/mojo-python-1.2.0-release.conda
-- conda_source: emberserde[eb21107f] @ git+https://github.com/bgreni/emberserde?tag=0.2.0#7fe1cb953d4585ed8cd0462fd7a7147c664a4791
+- conda_source: emberserde[b60db99d] @ git+https://github.com/bgreni/emberserde?tag=0.2.0#7fe1cb953d4585ed8cd0462fd7a7147c664a4791
   version: 0.2.0
   build: hb0f4dca_0
   subdir: linux-64
@@ -1220,17 +1220,17 @@ packages:
   - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
   - conda: https://conda.modular.com/max/linux-64/mojo-compiler-1.2.0-release.conda
   - conda: https://conda.modular.com/max/noarch/mojo-python-1.2.0-release.conda
-- conda_source: floki[65f235dc] @ git+https://github.com/thatstoasty/floki?tag=v0.4.2#4a942c2670a7980668183086610f4c0716e0c8f1
+- conda_source: floki[ea21bec0] @ git+https://github.com/thatstoasty/floki?tag=v0.4.2#4a942c2670a7980668183086610f4c0716e0c8f1
   version: 0.4.2
   build: hb0f4dca_0
   subdir: linux-64
   variants:
     target_platform: linux-64
   depends:
-  - mojo-compiler 1.2.0.*
-  - emberjson
-  - mojo-curl
   - curl_wrapper
+  - emberjson
+  - mojo-compiler 1.2.0.*
+  - mojo-curl
   - mojo_datetime
   source_depends:
     curl_wrapper:
@@ -1282,11 +1282,11 @@ packages:
   - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
   - conda: https://conda.modular.com/max/linux-64/mojo-compiler-1.2.0-release.conda
   - conda: https://conda.modular.com/max/noarch/mojo-python-1.2.0-release.conda
-  - conda_source: curl_wrapper[1651e7d2] @ git+https://github.com/thatstoasty/mojo-curl?subdirectory=shim&tag=v0.4.7#10e8fd561ae22b8e1e5d3d2280514f9abddba278
-  - conda_source: emberjson[48784bdf] @ git+https://github.com/bgreni/emberjson?tag=0.5.0#7d1c9acdccae440a67cacf3afb3046242de95090
-  - conda_source: emberserde[eb21107f] @ git+https://github.com/bgreni/emberserde?tag=0.2.0#7fe1cb953d4585ed8cd0462fd7a7147c664a4791
-  - conda_source: mojo-curl[2bc6c83a] @ git+https://github.com/thatstoasty/mojo-curl?tag=v0.4.7#10e8fd561ae22b8e1e5d3d2280514f9abddba278
-  - conda_source: mojo_datetime[1e316f8f] @ git+https://github.com/thatstoasty/mojo_datetime?rev=1.2.0#58139c3f59ceb78a2a275f1e6953b403bc478c76
+  - conda_source: curl_wrapper[600d9f9b] @ git+https://github.com/thatstoasty/mojo-curl?subdirectory=shim&tag=v0.4.7#10e8fd561ae22b8e1e5d3d2280514f9abddba278
+  - conda_source: emberjson[d2845d61] @ git+https://github.com/bgreni/emberjson?tag=0.5.0#7d1c9acdccae440a67cacf3afb3046242de95090
+  - conda_source: emberserde[b60db99d] @ git+https://github.com/bgreni/emberserde?tag=0.2.0#7fe1cb953d4585ed8cd0462fd7a7147c664a4791
+  - conda_source: mojo-curl[6bdb1d7e] @ git+https://github.com/thatstoasty/mojo-curl?tag=v0.4.7#10e8fd561ae22b8e1e5d3d2280514f9abddba278
+  - conda_source: mojo_datetime[707e8767] @ git+https://github.com/thatstoasty/mojo_datetime?rev=1.2.0#58139c3f59ceb78a2a275f1e6953b403bc478c76
   host_packages:
   - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/bzip2-1.0.8-hda65f42_10.conda
@@ -1312,17 +1312,17 @@ packages:
   - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
   - conda: https://conda.modular.com/max/linux-64/mojo-compiler-1.2.0-release.conda
   - conda: https://conda.modular.com/max/noarch/mojo-python-1.2.0-release.conda
-- conda_source: mojo-curl[2bc6c83a] @ git+https://github.com/thatstoasty/mojo-curl?tag=v0.4.7#10e8fd561ae22b8e1e5d3d2280514f9abddba278
+- conda_source: mojo-curl[6bdb1d7e] @ git+https://github.com/thatstoasty/mojo-curl?tag=v0.4.7#10e8fd561ae22b8e1e5d3d2280514f9abddba278
   version: 0.4.7
   build: hb0f4dca_0
   subdir: linux-64
   variants:
     target_platform: linux-64
   depends:
-  - mojo-compiler 1.2.0.*
+  - curl_wrapper
   - libcurl >=8.17.0,<9.0.0
   - libcurl >=8.23.0,<9.0a0
-  - curl_wrapper
+  - mojo-compiler 1.2.0.*
   source_depends:
     curl_wrapper:
       path: shim
@@ -1387,8 +1387,8 @@ packages:
   - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
   - conda: https://conda.modular.com/max/linux-64/mojo-compiler-1.2.0-release.conda
   - conda: https://conda.modular.com/max/noarch/mojo-python-1.2.0-release.conda
-  - conda_source: curl_wrapper[1651e7d2] @ git+https://github.com/thatstoasty/mojo-curl?subdirectory=shim&tag=v0.4.7#10e8fd561ae22b8e1e5d3d2280514f9abddba278
-- conda_source: mojo_datetime[1e316f8f] @ git+https://github.com/thatstoasty/mojo_datetime?rev=1.2.0#58139c3f59ceb78a2a275f1e6953b403bc478c76
+  - conda_source: curl_wrapper[600d9f9b] @ git+https://github.com/thatstoasty/mojo-curl?subdirectory=shim&tag=v0.4.7#10e8fd561ae22b8e1e5d3d2280514f9abddba278
+- conda_source: mojo_datetime[707e8767] @ git+https://github.com/thatstoasty/mojo_datetime?rev=1.2.0#58139c3f59ceb78a2a275f1e6953b403bc478c76
   version: 0.1.4
   build: hb0f4dca_0
   subdir: linux-64
