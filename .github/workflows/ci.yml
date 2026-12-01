@@ -33,3 +33,14 @@ jobs:
           for example in echobot menu dialog context commands; do
             pixi run --locked mojo build -I . "examples/$example/main.mojo" -o "$RUNNER_TEMP/mojogram-$example"
           done
+  consumer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.84.2
+          run-install: false
+          cache: false
+      - name: Install Mojogram in a separate project
+        run: bash tests/check_consumer.sh
